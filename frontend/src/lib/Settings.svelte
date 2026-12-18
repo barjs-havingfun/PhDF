@@ -36,7 +36,7 @@
   }
   import AgentPicker from "./ai/AgentPicker.svelte";
   import { APP_FONTS, FONTS, setAppFont, ui } from "./md/typography.svelte";
-  import { loadAgent, setAgent, setFont, term, TERM_FONTS, TERM_SIZES } from "./ai/terminal.svelte";
+  import { loadAgent, setAgent, setFont, setResumeMode, term, TERM_FONTS, TERM_SIZES, type ResumeMode } from "./ai/terminal.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
 
@@ -343,6 +343,14 @@
         <AgentPicker current={term.agent} onpick={pickAgent} />
         <p class="hint">This choice applies the next time a terminal opens; an agent that is already running keeps running.</p>
       {/if}
+      <div class="row term-font">
+        <span class="label">Agent start</span>
+        <select value={term.resume} onchange={(e) => setResumeMode(e.currentTarget.value as ResumeMode)}>
+          <option value="ask">Ask: continue or new session</option>
+          <option value="continue">Always continue the last session</option>
+          <option value="new">Always start a new session</option>
+        </select>
+      </div>
       <div class="row term-font">
         <span class="label">Terminal font</span>
         <select value={term.font.name} onchange={(e) => setFont({ name: e.currentTarget.value })}>

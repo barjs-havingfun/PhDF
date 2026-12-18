@@ -30,7 +30,7 @@
   import { kbd } from "../platform";
   import { outsideClose } from "../outside";
   import { livePreview } from "./live";
-  import { DEFAULT_SIZE, RANGES, loadTypography, setTextSize, setTextWidth, typo, typographyVars, widthLabel, zoomText } from "./typography.svelte";
+  import { DEFAULT_SIZE, RANGES, loadTypography, setTableWidth, setTextSize, setTextWidth, typo, typographyVars, widthLabel, zoomText } from "./typography.svelte";
 
   interface Props {
     md: MdDoc;
@@ -441,7 +441,7 @@ Click to rename`} onclick={startRename} disabled={fixedName}>
       <div class="cm-host" class:hidden={mode === "preview"} bind:this={host} oncontextmenu={onEditorContext}></div>
       {#if mode === "preview"}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div class="preview" bind:this={preview} onclick={onPreviewClick}>
+        <div class="preview md-preview" bind:this={preview} onclick={onPreviewClick}>
           <!-- markdown-it runs with html disabled, so user HTML is escaped -->
           {@html html}
         </div>
@@ -485,6 +485,21 @@ Click to rename`} onclick={startRename} disabled={fixedName}>
           <div class="presets">
             {#each [["Narrow", 640], ["Wide", 1000], ["Full", RANGES.width.max]] as [label, w]}
               <button class:on={typo.width === w} onclick={() => setTextWidth(Number(w))}>{label}</button>
+            {/each}
+          </div>
+          <div class="width-label">Table width <span>{typo.tableWidth ? widthLabel(typo.tableWidth) : "Like the text"}</span></div>
+          <input
+            type="range"
+            min={RANGES.width.min}
+            max={RANGES.width.max}
+            step={RANGES.width.step}
+            value={typo.tableWidth || typo.width}
+            oninput={(e) => setTableWidth(Number(e.currentTarget.value))}
+            aria-label="Table width"
+          />
+          <div class="presets">
+            {#each [["Like text", 0], ["Wide", 1200], ["Full", RANGES.width.max]] as [label, w]}
+              <button class:on={typo.tableWidth === w} onclick={() => setTableWidth(Number(w))}>{label}</button>
             {/each}
           </div>
         </div>
@@ -812,6 +827,7 @@ Click to rename`} onclick={startRename} disabled={fixedName}>
   .cm-host {
     position: absolute;
     inset: 0;
+    container-type: inline-size; /* tables may be as wide as the pane (Table width: Full) */
     user-select: text;
     cursor: text;
   }
@@ -823,6 +839,7 @@ Click to rename`} onclick={startRename} disabled={fixedName}>
   .preview {
     position: absolute;
     inset: 0;
+    container-type: inline-size;
     overflow: auto;
     padding: 16px 28px 40vh;
     user-select: text;
@@ -833,215 +850,6 @@ Click to rename`} onclick={startRename} disabled={fixedName}>
     font-size: var(--md-size);
   }
 
-  .preview :global(> *) {
-    max-width: var(--md-width);
-    margin-left: auto;
-    margin-right: auto;
-  }
-
-  /* Headings: a clear rhythm, a thin rule under the two biggest. */
-  .preview :global(:is(h1, h2, h3, h4, h5, h6)) {
-    margin-top: 1.5em;
-    margin-bottom: 0.5em;
-    line-height: 1.25;
-  }
-  .preview :global(h1) {
-    font-size: 1.9em;
-    font-weight: 750;
-    letter-spacing: -0.01em;
-    padding-bottom: 0.25em;
-    border-bottom: 1px solid var(--separator);
-  }
-  .preview :global(h2) {
-    font-size: 1.5em;
-    font-weight: 700;
-    padding-bottom: 0.2em;
-    border-bottom: 0.5px solid var(--separator);
-  }
-  .preview :global(h3) {
-    font-size: 1.25em;
-  }
-  .preview :global(h4) {
-    font-size: 1.1em;
-  }
-  .preview :global(:is(h5, h6)) {
-    font-size: 1em;
-    color: var(--secondary);
-  }
-  .preview :global(> :first-child) {
-    margin-top: 0.4em;
-  }
-
-  .preview :global(:is(p, ul, ol)) {
-    margin-top: 0.4em;
-    margin-bottom: 0.8em;
-  }
-  .preview :global(li + li) {
-    margin-top: 0.2em;
-  }
-
-  /* Pins and their quotes: one soft card. */
-  .preview :global(.pin-card) {
-    display: block;
-    width: 100%;
-    max-width: var(--md-width);
-    margin: 18px auto 0;
-    padding: 7px 14px;
-    border: none;
-    border-left: 3px solid var(--accent);
-    border-radius: 13px 13px 0 0;
-    background: var(--pin-bg);
-    color: var(--accent);
-    font: 600 12px var(--font);
-    text-align: left;
-    cursor: pointer;
-  }
-  .preview :global(.pin-card:hover .pin-go) {
-    text-decoration: underline;
-  }
-  .preview :global(.pin-card + blockquote) {
-    margin-top: 0;
-    border-left: 3px solid var(--accent);
-    border-radius: 0 0 13px 13px;
-    background: var(--pin-bg);
-    padding: 6px 14px 8px;
-    color: var(--secondary);
-    font-style: italic;
-  }
-
-  .preview :global(blockquote) {
-    padding: 2px 14px;
-    border-left: 3px solid var(--separator);
-    color: var(--secondary);
-  }
-
-  /* Callouts: > [!note] Title */
-  .preview :global(.callout) {
-    --c: #0a84ff;
-    padding: 8px 14px 10px;
-    border-left: 4px solid var(--c);
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--c) 10%, transparent);
-    color: var(--text);
-    font-style: normal;
-  }
-  .preview :global(.callout-title) {
-    margin: 0 0 0.3em;
-    font-weight: 650;
-    color: var(--c);
-  }
-  .preview :global(:is(.callout-tip, .callout-success)) {
-    --c: #30b158;
-  }
-  .preview :global(:is(.callout-warning, .callout-question)) {
-    --c: #f2a10a;
-  }
-  .preview :global(:is(.callout-danger, .callout-error)) {
-    --c: #ff3b30;
-  }
-  .preview :global(:is(.callout-quote, .callout-example)) {
-    --c: #8e8e93;
-  }
-
-  .preview :global(.math-block) {
-    overflow-x: auto;
-    margin: 0.8em 0;
-  }
-
-  .preview :global(code) {
-    font-family: ui-monospace, SFMono-Regular, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
-    font-size: 0.9em;
-    background: var(--hover);
-    padding: 1px 5px;
-    border-radius: 6px;
-  }
-  .preview :global(pre) {
-    padding: 12px 14px;
-    border-radius: 13px;
-    background: var(--hover);
-    overflow-x: auto;
-    line-height: 1.5;
-  }
-  .preview :global(pre code) {
-    padding: 0;
-    background: none;
-  }
-
-  /* Tables: rounded, zebra rows (the grades table too). */
-  .preview :global(table) {
-    display: block;
-    width: max-content;
-    max-width: 100%;
-    overflow-x: auto;
-    border-collapse: separate;
-    border-spacing: 0;
-    border: 0.5px solid var(--separator);
-    border-radius: 13px;
-    font-size: 0.95em;
-  }
-  .preview :global(:is(th, td)) {
-    padding: 6px 12px;
-    border-bottom: 0.5px solid var(--separator);
-    text-align: left;
-  }
-  .preview :global(th) {
-    background: var(--hover);
-    font-weight: 600;
-  }
-  .preview :global(tr:last-child td) {
-    border-bottom: none;
-  }
-  .preview :global(tbody tr:nth-child(even)) {
-    background: color-mix(in srgb, var(--hover) 55%, transparent);
-  }
-
-  .preview :global(li.task) {
-    list-style: none;
-    margin-left: -1.3em;
-  }
-  .preview :global(li.task input) {
-    margin: 0 0.5em 0 0;
-    vertical-align: -0.1em;
-  }
-
-  .preview :global(hr) {
-    border: none;
-    border-top: 1px solid var(--separator);
-    margin: 1.6em auto;
-  }
-
-  .preview :global(a) {
-    color: var(--accent);
-    text-decoration: none;
-    border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
-  }
-  .preview :global(a:hover) {
-    border-bottom-color: var(--accent);
-  }
-
-  .preview :global(img) {
-    max-width: 100%;
-    border-radius: 10px;
-  }
-
-  .preview :global(mark) {
-    background: rgb(255 214 10 / 0.4);
-    color: inherit;
-    border-radius: 2px;
-    padding: 0 1px;
-  }
-
-  .preview :global(.footnotes) {
-    margin-top: 2.5em;
-    padding-top: 0.6em;
-    border-top: 0.5px solid var(--separator);
-    font-size: 0.9em;
-    color: var(--secondary);
-  }
-  .preview :global(sup.fn a) {
-    border: none;
-    font-size: 0.8em;
-  }
 
   @keyframes -global-pin-flash {
     from {

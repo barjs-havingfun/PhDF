@@ -40,6 +40,7 @@
     loadLayout,
     openTerminal,
     saveLayout,
+    setChatDoc,
     term,
   } from "./lib/ai/terminal.svelte";
   import ParkingLot from "./lib/focus/ParkingLot.svelte";
@@ -275,6 +276,28 @@
   /** The pane whose side column shows the terminal (falls back to the first pane). */
   $effect(() => void (term.docFolder = docFolder)); // for the terminal's "PDF folder" button
   const termPaneId = $derived(ws.pane(term.paneId ?? -1) ? term.paneId : ws.panes[0]?.id);
+
+  /** An AI answer (reading area) into the focused PDF's note, or into the vault. */
+  async function aiSend({ where, block }: { where: "note" | "vault"; block: string }) {
+    const tab = ws.activeTab;
+    const py = await api();
+    if (where === "note") {
+      if (!(tab instanceof Tab)) return notify.show({ text: "Open a PDF to add the answer to its note." });
+      const md = await tab.ensureMd();
+      md.append(block);
+      tab.mdOpen = true;
+      return;
+    }
+    if (!(await py.get_setting("vault.path", null))) {
+      return notify.show({ text: "Choose your vault first (Settings → Vault).", action: { label: "Settings", run: () => (ui.settingsOpen = true) } });
+    }
+    try {
+      const path = await py.vault_append(tab?.title ?? "AI answers", block);
+      notify.show({ text: `Sent to vault · ${path.split(/[\\/]/).pop()}`, action: { label: "Open", run: () => py.open_in_vault(path) } });
+    } catch (e) {
+      notify.error(`Could not send to the vault: ${e}`);
+    }
+  }
 
   function toggleTerminal() {
     if (term.open) closeTerminal();
@@ -745,9 +768,18 @@
     });
     window.addEventListener("beforeunload", () => flushReading());
     // Notes may be edited in another app meanwhile: reload them when we come back.
+    // The AI chat: what it is about, a page mentioned in an answer, an answer into the note or vault.
+    setChatDoc(() => (ws.activeTab instanceof Tab ? ws.activeTab : null));
+    addEventListener("phdf:ai-goto", (e) => {
+      const tab = ws.activeTab;
+      if (tab instanceof Tab) tab.navigate({ page: (e as CustomEvent<{ page: number }>).detail.page });
+    });
+    addEventListener("phdf:ai-send", (e) => aiSend((e as CustomEvent<{ where: "note" | "vault"; block: string }>).detail));
     window.addEventListener("focus", () => {
       for (const t of ws.allTabs()) t.md?.checkExternal();
+      py.window_focused();
     });
+    py.window_focused();
     await refreshRecents();
     info = appInfo;
     restored = true;

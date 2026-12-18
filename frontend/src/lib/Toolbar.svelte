@@ -547,17 +547,17 @@
     color: var(--text);
   }
 
-  /* Park stands out: a purple button (text like the other buttons); on hover a light streak
+  /* Park stands out: an ice-blue button (text like the other buttons); on hover a light streak
      sweeps across it from left to right. */
   .pill.park {
     position: relative;
     overflow: hidden;
     margin-left: 4px;
-    /* Same purple as the outline, dark on the left to light on the right. */
-    background: linear-gradient(90deg, rgb(120 50 190 / 0.45), rgb(200 130 250 / 0.45));
+    /* Same ice blue as the outline, dark on the left to light on the right. */
+    background: linear-gradient(90deg, rgb(31 127 214 / 0.45), rgb(143 224 255 / 0.45));
     box-shadow:
-      inset 0 0 0 1px rgb(175 82 222 / 0.45),
-      0 0 6px rgb(175 82 222 / 0.18);
+      inset 0 0 0 1px rgb(59 180 232 / 0.45),
+      0 0 6px rgb(59 180 232 / 0.18);
     transition: box-shadow 0.2s, filter 0.2s;
   }
 
@@ -565,8 +565,8 @@
   .pill.park.on {
     filter: brightness(1.15);
     box-shadow:
-      inset 0 0 0 1px rgb(175 82 222 / 0.6),
-      0 0 8px rgb(175 82 222 / 0.28);
+      inset 0 0 0 1px rgb(59 180 232 / 0.6),
+      0 0 8px rgb(59 180 232 / 0.28);
   }
 
   .pill.park::after {

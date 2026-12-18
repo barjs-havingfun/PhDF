@@ -26,12 +26,16 @@ Backend `backend/phdf/`
   (reading stats, Library, About), `ocr_export`, `notes` (grading folders, vault, parking,
   Markdown files), `ai` (terminal, equations, AI context / cache), `tools` (PhDF Tools),
   `links`. Per-window state: `base.py` `ApiBase`.
-- `engine/base.py` (interface, dataclasses) + `engine/mupdf.py` (all PyMuPDF specifics).
+- `engine/base.py` (interface, dataclasses; `DocumentInfo.kind` = pdf / ebook / comic) +
+  `engine/mupdf.py` (all PyMuPDF specifics; EPUB and CBZ open natively).
 - `db/store.py`: SQLite; append-only `MIGRATIONS`; settings are JSON key/values.
 - `services/`: small path-based modules used by `Api`: `terminal` (PTY sessions, AI process
   detection), `ai_cache`, `equations`, `grading`, `ocr`, `parking`, `render_server`,
   `webview_memory`, `pdftools` (PhDF Tools sessions), `ai_markdown`, `workers` (OCR and Markdown
-  conversion in worker processes: MuPDF is not thread-safe).
+  conversion in worker processes: MuPDF is not thread-safe), `uizoom` (interface size per OS),
+  `titlebar` (Windows title bar colour), `webpeek` (web link previews), `macfiles` (Finder
+  open-file events), `instance` (one PhDF: a second start hands its files over), `ai_transcript`
+  (the AI's answers from Claude Code / Codex session files, for the reading area).
 - `docid.py` (content hash), `paths.py` (data dir, `PHDF_DATA_DIR`), `env.py` (`.env`).
 - `selftest.py`: `PhDF --self-test`, a no-window check of a built app (release CI runs it).
 
@@ -44,16 +48,20 @@ Frontend `frontend/src/`
 - `lib/api.ts`: typed mirror of `Api`. **Add every new backend method here.**
 - State classes (`*.svelte.ts`): `tab.svelte.ts` (`Tab`: view, history, search, annotations +
   undo, OCR, integrated note / parking; `MdTab`), `workspace.svelte.ts` (panes), `md.svelte.ts`
-  (`MdDoc`: load / autosave / reload), `reading.svelte.ts` (Read / Focus / pace / pomodoro),
+  (`MdDoc`: load / autosave / reload / save conflicts), `reading.svelte.ts` (Read / Focus / pace / pomodoro),
   `notify.svelte.ts` (toasts, `ui` sheet flags), `theme.svelte.ts` (System / Light / Dark), `prefs.svelte.ts` (general settings, toolbar buttons), `dnd.svelte.ts` (tab drag).
 - `lib/viewer/`: `Viewer.svelte` (virtualized scroll, zoom, selection → rects, ink, moving
-  annotations), `PageView.svelte` (image, text layer, links, selection fix).
+  annotations), `PageView.svelte` (image, text layer, links, selection fix), `preload.ts`
+  (decoded images book view loaded ahead).
 - `lib/annot/` (selection menu, right-click `ContextMenu`, editor, annotations panel), `lib/md/`
   (CodeMirror `MdEditor`, `format.ts` commands, `FormatBar`, right-click `EditorMenu` with Ask
-  AI, `MdSidebar` (a standalone note's Contents / Files), `live.ts` Live mode, markdown-it `render.ts`, typography), `lib/ai/` (`terminal.svelte.ts`: terminal tabs, default agent,
-  `askAi`, terminal font, go to folder; `AiPanel`, `AgentPicker`, `TerminalGuide`, `DocAiMenu`, equation flow),
-  `lib/focus/`, `lib/grading/`, `lib/library/` (Library, `kinds.ts` tags / filter), `PaneView`, `Sidebar`, `LinkPeek`, `Help`,
-  `Settings` (incl. About), `PrintSheet`, `PdfTools` (PhDF Tools view), `CommandPalette`, `platform.ts` (`kbd()`, `copyText()`), `updates.ts` (opt-in update check), `outside.ts` (close menus on outside press), `pin.ts`, `cite.ts`.
+  AI, `MdSidebar` (a standalone note's Contents / Files), `live.ts` Live mode, markdown-it `render.ts` + `preview.css` (rendered Markdown, also AI answers), typography), `lib/ai/` (`terminal.svelte.ts`: terminal tabs, default agent,
+  `askAi`, terminal font, go to folder, output streamed from the render server; `AiPanel` (Chat |
+  Terminal), `AiChat` (chat view: `AiReader` answers, text box, the agent's questions from `prompt.ts`),
+  `docmd.svelte.ts` (documents as Markdown for every AI question), `AgentPicker`, `TerminalGuide`, `DocAiMenu`, equation flow),
+  `lib/focus/` (`BookView` Read like a book + `PageControls`, `ReadMenu`, `FocusMenu`,
+  `ParkingLot`), `lib/grading/`, `lib/library/` (Library, `kinds.ts` tags / filter), `PaneView`, `Sidebar`, `LinkPeek`, `Help`,
+  `Settings` (incl. About), `PrintSheet`, `PdfTools` (PhDF Tools view), `Welcome` (start screen), `TabBar`, `CommandPalette`, `platform.ts` (`kbd()`, `copyText()`), `updates.ts` (opt-in update check), `outside.ts` (close menus on outside press), `pin.ts`, `cite.ts`.
 
 ## Patterns
 - Engine access: `with self._core.lock:`; slow work outside the lock on a copy.

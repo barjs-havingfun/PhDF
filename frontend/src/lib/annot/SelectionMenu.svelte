@@ -5,6 +5,7 @@
   import Icon from "../Icon.svelte";
   import { api } from "../api";
   import { notify, ui } from "../notify.svelte";
+  import { docText, prepare } from "../ai/docmd.svelte";
   import { askAi } from "../ai/terminal.svelte";
   import { citation } from "../cite";
   import type { Tab } from "../tab.svelte";
@@ -66,20 +67,23 @@
     { label: "Translate to Turkish", prompt: "Translate this passage into Turkish." },
   ];
 
-  function context() {
-    const pages = [...sel.byPage.keys()].sort((a, b) => a - b).map((p) => p + 1);
-    const where = pages.length > 1 ? `pages ${pages[0]}–${pages[pages.length - 1]}` : `page ${pages[0]}`;
+  // The quote, plus its pages as Markdown for more context (not the PDF: far fewer tokens).
+  async function context() {
+    const pages = [...sel.byPage.keys()].sort((a, b) => a - b);
+    const where = pages.length > 1 ? `pages ${pages[0] + 1}–${pages[pages.length - 1] + 1}` : `page ${pages[0] + 1}`;
     const quote = sel.text.trim().split("\n").map((l) => `> ${l}`).join("\n");
-    return `From “${tab.title}” (${where}, file: ${tab.path}):\n${quote}\n\n`;
+    const text = await docText(tab, pages[0], pages[pages.length - 1]).catch(() => null);
+    const more = text ? `For more context, the ${where} as Markdown: "${text.path}".` : `File: ${tab.path}.`;
+    return `From “${tab.title}” (${where}):\n${quote}\n\n${more}\n\n`;
   }
 
-  function ask(prompt: string | null) {
+  async function ask(prompt: string | null) {
     const folder = tab.path.replace(/[\\/][^\\/]*$/, "");
-    const text = context() + (prompt ?? "");
+    const quoted = context();
     getSelection()?.removeAllRanges();
     tab.keptSel = [];
     onclose();
-    askAi(text, prompt !== null, folder, null);
+    askAi((await quoted) + (prompt ?? ""), prompt !== null, folder, null);
   }
 
   async function copyCited() {
@@ -114,7 +118,7 @@
     {/if}
     <button class="icon" title="Copy" onclick={copy}><Icon name="copy" size={16} /></button>
     <button class="icon" title={kbd("Copy with citation (Ctrl+Shift+C)")} onclick={copyCited}><Icon name="quote" size={16} /></button>
-    <button class="icon" class:on={aiMenu} title="Ask AI" onclick={() => (aiMenu = !aiMenu)}><Icon name="sparkle" size={16} /></button>
+    <button class="icon" class:on={aiMenu} title="Ask AI" onclick={() => ((aiMenu = !aiMenu), aiMenu && prepare(tab))}><Icon name="sparkle" size={16} /></button>
   </div>
   {#if aiMenu}
     <div class="ai-row">

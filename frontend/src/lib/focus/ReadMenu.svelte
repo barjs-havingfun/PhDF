@@ -270,7 +270,7 @@
     text-align: left;
     font-weight: 600;
     color: white;
-    background: linear-gradient(135deg, #2557c9, #4b2bb8); /* dark enough for white text */
+    background: linear-gradient(135deg, #1a5fb4, #1f8fcf); /* dark enough for white text */
     box-shadow: 0 4px 14px rgb(94 155 255 / 0.3);
   }
 

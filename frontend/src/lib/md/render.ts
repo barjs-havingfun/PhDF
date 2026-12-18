@@ -2,6 +2,7 @@
 // clickable cards and $…$ / $$…$$ math is typeset with KaTeX.
 import katex from "katex";
 import "katex/dist/katex.min.css";
+import "./preview.css";
 import MarkdownIt from "markdown-it";
 import { parsePin, PIN_MARK } from "../pin";
 

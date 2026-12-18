@@ -78,14 +78,15 @@
     color: white;
     font: 650 17px/1.2 var(--font);
     letter-spacing: 0.03em;
-    background: linear-gradient(135deg, #5e9bff, #7a4dff 55%, #ff5fa2);
-    box-shadow: 0 10px 28px rgb(122 77 255 / 0.35);
+    background: linear-gradient(135deg, #1f7fd6, #3bb4e8 55%, #8fe0ff);
+    text-shadow: 0 1px 2px rgb(0 60 120 / 0.35); /* white text stays readable on the light end */
+    box-shadow: 0 10px 28px rgb(70 180 240 / 0.35);
     transition: transform 0.15s, box-shadow 0.15s;
   }
 
   .phdf-tools:hover {
     transform: translateY(-1px);
-    box-shadow: 0 14px 34px rgb(122 77 255 / 0.45);
+    box-shadow: 0 14px 34px rgb(70 180 240 / 0.45);
   }
 
   .phdf-tools small {
@@ -125,7 +126,7 @@
 
   .app-icon {
     display: block;
-    filter: drop-shadow(0 6px 16px rgb(122 77 255 / 0.35));
+    filter: drop-shadow(0 6px 16px rgb(70 180 240 / 0.35));
     width: 72px;
     height: 72px;
   }

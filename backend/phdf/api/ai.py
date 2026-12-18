@@ -11,6 +11,7 @@ from phdf.paths import data_dir
 from phdf.services import (
     ai_cache,
     ai_markdown,
+    ai_transcript,
     equations,
 )
 from phdf.services.terminal import AI_PROCESS_NAMES, command_name
@@ -73,12 +74,27 @@ class AiApi(ApiBase):
     def term_ai(self, session_id: str) -> str | None:
         """Which AI CLI runs in the terminal (claude, codex, gemini or the default agent)."""
         session = self._terminals.get(session_id)
-        if session is None:
-            return None
+        return session.running_ai(self._ai_names()) if session else None
+
+    def _ai_names(self) -> set[str]:
         names = set(AI_PROCESS_NAMES)
         if own := command_name(self._core.store.get_setting("ai.agent") or ""):
             names.add(own)
-        return session.running_ai(names)
+        return names
+
+    def ai_answers(self, session_id: str, since: int = -1) -> dict[str, Any]:
+        """The AI's answers in this terminal for the reading area (services/ai_transcript.py):
+        {"ai", "file", "rev", "turns"}; "turns" is left out while `since` is still the current
+        revision of the same file (the panel asks every second)."""
+        session = self._terminals.get(session_id)
+        found = session.ai_process(self._ai_names()) if session else None
+        if found is None:
+            return {"ai": None, "file": None}
+        name, cwd = found
+        result = {"ai": name, **ai_transcript.read(name, cwd)}
+        if result.get("rev") == since:
+            result.pop("turns", None)
+        return result
 
     def term_close(self, session_id: str) -> None:
         self._terminals.close(session_id)

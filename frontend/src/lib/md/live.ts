@@ -4,6 +4,7 @@ import { syntaxTree } from "@codemirror/language";
 import { StateField, type EditorState, type Range } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import katex from "katex";
+import { renderMarkdown } from "./render";
 
 const hide = Decoration.replace({});
 const markText = Decoration.mark({ class: "cm-live-mark" });
@@ -243,5 +244,89 @@ const mathLook = EditorView.baseTheme({
   ".cm-live-math.block": { display: "block", textAlign: "center", padding: "6px 0", overflowX: "auto" },
 });
 
+// --- tables: drawn as tables (raw while the cursor is in one) --------------------------------------
+// Also a state field: a table spans lines. Its width follows Table width (--md-table-width), which
+// may be wider than the text column: the widget is centred on the column and may reach past it.
+
+class TableWidget extends WidgetType {
+  constructor(
+    readonly source: string,
+    readonly at: number,
+  ) {
+    super();
+  }
+  eq(other: TableWidget) {
+    return other.source === this.source && other.at === this.at;
+  }
+  toDOM(view: EditorView) {
+    const el = document.createElement("div");
+    el.className = "cm-live-table md-preview";
+    el.innerHTML = renderMarkdown(this.source);
+    el.title = "Click to edit the table";
+    el.onmousedown = (e) => {
+      if ((e.target as Element).closest("a")) return;
+      e.preventDefault();
+      view.dispatch({ selection: { anchor: this.at } });
+      view.focus();
+    };
+    return el;
+  }
+  ignoreEvent() {
+    return false;
+  }
+}
+
+function findTables(state: EditorState): { from: number; to: number }[] {
+  const found: { from: number; to: number }[] = [];
+  syntaxTree(state).iterate({
+    enter: (node) => {
+      if (node.name !== "Table") return;
+      found.push({ from: state.doc.lineAt(node.from).from, to: state.doc.lineAt(node.to).to });
+      return false;
+    },
+  });
+  return found;
+}
+
+function tableDecorations(state: EditorState, ranges: { from: number; to: number }[]): DecorationSet {
+  const touched = (r: { from: number; to: number }) => state.selection.ranges.some((s) => s.from <= r.to && s.to >= r.from);
+  return Decoration.set(
+    ranges
+      .filter((r) => !touched(r))
+      .map((r) => Decoration.replace({ widget: new TableWidget(state.sliceDoc(r.from, r.to), r.from), block: true }).range(r.from, r.to)),
+    true,
+  );
+}
+
+const tableField = StateField.define<{ ranges: { from: number; to: number }[]; decorations: DecorationSet }>({
+  create(state) {
+    const ranges = findTables(state);
+    return { ranges, decorations: tableDecorations(state, ranges) };
+  },
+  update(value, tr) {
+    // The parser works in the background: look again when its tree grew, not only on edits.
+    if (tr.docChanged || syntaxTree(tr.state) !== syntaxTree(tr.startState)) {
+      const ranges = findTables(tr.state);
+      return { ranges, decorations: tableDecorations(tr.state, ranges) };
+    }
+    return tr.selection ? { ranges: value.ranges, decorations: tableDecorations(tr.state, value.ranges) } : value;
+  },
+  provide: (field) => EditorView.decorations.from(field, (v) => v.decorations),
+});
+
+const tableLook = EditorView.baseTheme({
+  ".cm-live-table": {
+    position: "relative",
+    left: "50%",
+    transform: "translateX(-50%)",
+    width: "max-content",
+    maxWidth: "min(var(--md-table-width, 100%), 100cqw - 56px)",
+    padding: "4px 0",
+    cursor: "pointer",
+    whiteSpace: "normal",
+  },
+  ".cm-live-table table": { margin: "0", maxWidth: "100%" },
+});
+
 /** The extension that turns Live mode on. */
-export const livePreview = [plugin, look, mathField, mathLook];
+export const livePreview = [plugin, look, mathField, mathLook, tableField, tableLook];

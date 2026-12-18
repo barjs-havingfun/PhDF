@@ -4,6 +4,7 @@ Faster than pushing base64 through the JS bridge, and lets the browser cache, pa
 and lazy-load images. Bound to 127.0.0.1 with a random per-session token in every path.
 
     GET /<token>/page/<doc_id>/<page>.png?s=<scale>[&clip=x0,y0,x1,y1]
+    GET /<token>/term/<session_id>   a terminal's output as it comes (UTF-8, until it ends)
 """
 
 import contextlib
@@ -18,11 +19,13 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from phdf.engine.base import Rect
+from phdf.services import terminal
 
 RenderFn = Callable[[str, int, float, Rect | None], bytes | None]
 CACHE_BYTES = 64 * 1024 * 1024  # recently served page images, kept here instead of in the webview
 
 _PATH = re.compile(r"^/(?P<token>[\w-]+)/page/(?P<doc>[0-9a-f]{64})/(?P<page>\d+)\.png$")
+_TERM = re.compile(r"^/(?P<token>[\w-]+)/term/(?P<id>[0-9a-f]{32})$")
 MAX_SCALE = 8.0
 
 
@@ -58,6 +61,24 @@ class RenderServer:
     def stop(self) -> None:
         self._httpd.shutdown()
         self._httpd.server_close()
+
+    def _stream_terminal(self, req: BaseHTTPRequestHandler, match: re.Match[str]) -> None:
+        session = terminal.find(match["id"])
+        if session is None or not secrets.compare_digest(match["token"], self.token):
+            req.send_error(HTTPStatus.NOT_FOUND)
+            return
+        req.send_response(HTTPStatus.OK)
+        req.send_header("Content-Type", "text/plain; charset=utf-8")
+        req.send_header("Cache-Control", "no-store")
+        req.send_header("Access-Control-Allow-Origin", "*")
+        req.end_headers()  # HTTP/1.0: the body simply ends when the shell does
+
+        def write(data: bytes) -> None:
+            req.wfile.write(data)
+            req.wfile.flush()
+
+        with contextlib.suppress(BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            session.stream(write)
 
     def _cached(self, key: str) -> bytes | None:
         with self._cache_lock:
@@ -102,6 +123,8 @@ class RenderServer:
 
     def _handle(self, req: BaseHTTPRequestHandler, render: RenderFn) -> None:
         url = urlsplit(req.path)
+        if term := _TERM.match(url.path):
+            return self._stream_terminal(req, term)
         match = _PATH.match(url.path)
         if not match or not secrets.compare_digest(match["token"], self.token):
             req.send_error(HTTPStatus.NOT_FOUND)

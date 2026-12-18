@@ -1,8 +1,9 @@
 """Terminal sessions for the AI panel: the user's shell in a pseudo-terminal.
 
 Windows uses ConPTY through pywinpty, other systems ptyprocess. A reader thread collects output;
-the page fetches it with a long poll (`read` waits up to `timeout` for new output), which keeps
-the JS bridge simple and still feels instant.
+the page streams it from the render server (`/term/<id>`, see `stream`), so busy screens (an AI
+CLI redrawing) don't go through the JS bridge. `read` is the bridge's long poll, kept for the end
+of a stream (is the shell still alive?).
 """
 
 import contextlib
@@ -12,12 +13,21 @@ import shutil
 import sys
 import threading
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 import psutil
 
 AI_PROCESS_NAMES = {"claude", "codex", "gemini"}  # child process names (no extension)
 MAX_BUFFER = 1 << 20  # unread output kept if the page stops polling (1 MB)
+
+# Every session of every window, by id: the render server streams them (ids are 128-bit random,
+# and the server's token guards the URL too).
+_ALL: dict[str, "Session"] = {}
+
+
+def find(session_id: str) -> "Session | None":
+    return _ALL.get(session_id)
 
 
 def command_name(command: str) -> str | None:
@@ -42,7 +52,7 @@ def default_shell() -> list[str]:
 
 class Session:
     def __init__(self, cwd: str | None, cols: int, rows: int) -> None:
-        self.id = uuid.uuid4().hex[:12]
+        self.id = uuid.uuid4().hex
         env = {**os.environ, "TERM": "xterm-256color", "COLORTERM": "truecolor"}
         workdir = cwd if cwd and Path(cwd).is_dir() else str(Path.home())
         argv = default_shell()
@@ -60,6 +70,7 @@ class Session:
         self._size = 0
         self._cond = threading.Condition()
         self._alive = True
+        self._reader: object | None = None  # the stream currently reading (a newer one wins)
         threading.Thread(target=self._pump, daemon=True).start()
 
     def _pump(self) -> None:
@@ -82,14 +93,32 @@ class Session:
             self._alive = False
             self._cond.notify_all()
 
-    def read(self, timeout: float) -> tuple[str, bool]:
+    def read(self, timeout: float, reader: object | None = None) -> tuple[str, bool]:
+        """Output since the last read (waits up to `timeout`) and whether the shell runs.
+        With `reader`: "" once a newer stream took over, so an old one never eats output."""
         with self._cond:
             if not self._buffer and self._alive:
                 self._cond.wait(timeout)
+            if reader is not None and reader is not self._reader:
+                return "", self._alive
             data = "".join(self._buffer)
             self._buffer.clear()
             self._size = 0
             return data, self._alive
+
+    def stream(self, write: "Callable[[bytes], object]") -> None:
+        """Send output to `write` as it comes, until the shell ends, a newer stream starts or
+        `write` fails (the page went away)."""
+        me = object()
+        with self._cond:
+            self._reader = me
+            self._cond.notify_all()  # an older stream wakes up and sees it lost
+        while self._reader is me:
+            data, alive = self.read(15, me)
+            if data:
+                write(data.encode("utf-8", "replace"))
+            if not alive and not data:
+                return
 
     def write(self, data: str) -> None:
         if self._alive:
@@ -101,23 +130,31 @@ class Session:
 
     def running_ai(self, names: set[str] = AI_PROCESS_NAMES) -> str | None:
         """The AI CLI (one of `names`, e.g. 'claude' / 'codex') running inside this shell."""
+        found = self.ai_process(names)
+        return found[0] if found else None
+
+    def ai_process(self, names: set[str] = AI_PROCESS_NAMES) -> tuple[str, str] | None:
+        """(name, working folder) of the AI CLI running inside this shell. The folder is the
+        process's own, so it is right even after a `cd` PhDF didn't send."""
         try:
             for child in psutil.Process(self._proc.pid).children(recursive=True):
                 name = Path(child.name()).stem.lower()
                 if name in names:
-                    return name
+                    return name, child.cwd()
                 # npm-installed CLIs run as node with the tool's script on the command line
                 if name == "node":
                     cmd = " ".join(child.cmdline()).lower()
                     for ai in names:
                         if re.search(rf"(?<!\w){re.escape(ai)}(?!\w)", cmd):
-                            return ai
+                            return ai, child.cwd()
         except (psutil.Error, OSError):
             pass
         return None
 
     def close(self) -> None:
-        self._alive = False
+        with self._cond:
+            self._alive = False
+            self._cond.notify_all()
         with contextlib.suppress(Exception):  # already gone
             self._proc.terminate(force=True)
 
@@ -129,12 +166,14 @@ class Terminals:
     def start(self, cwd: str | None, cols: int, rows: int) -> str:
         session = Session(cwd, cols, rows)
         self._sessions[session.id] = session
+        _ALL[session.id] = session
         return session.id
 
     def get(self, session_id: str) -> Session | None:
         return self._sessions.get(session_id)
 
     def close(self, session_id: str) -> None:
+        _ALL.pop(session_id, None)
         if session := self._sessions.pop(session_id, None):
             session.close()
 

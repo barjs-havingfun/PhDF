@@ -96,14 +96,15 @@
         "PhDF hands the AI the text for you, so you can stay in the flow of reading.",
       ],
       details: [
-        "Open the terminal with the terminal button (or <b>Ctrl+`</b>). The first time, choose your AI agent; from then on it starts by itself, in the book's folder, and asks whether to <b>continue your last session</b>.",
+        "Open the terminal with the terminal button (or <b>Ctrl+`</b>). The first time, choose your AI agent; from then on it starts by itself, in the book's folder, and asks whether to <b>continue your last session</b> (tick <i>Always</i> to stop asking).",
+        "<b>Chat</b> (Claude Code and Codex): write in the box at the bottom and read the answers set like a note (headings, math, tables). The agent runs in the terminal behind it; when it asks for permission, its choices show up as buttons. Page mentions such as <i>p. 12</i> jump to that page; <i>Copy</i>, <i>Add to note</i> and <i>Vault</i> sit under each answer; Esc or the stop button interrupts. <i>Terminal</i> in the panel's header shows the terminal itself.",
         "New to this? <i>How to</i> in the terminal's header shows how to install Claude Code, Codex or Gemini CLI on your computer, step by step.",
         "<b>Select text → Ask AI</b>: Explain, Summarize and Translate are sent at once; <i>My own question…</i> lets you type first.",
         "<b>✦ in the toolbar</b>: summarize the book or the chapter, explain the page, key ideas, study questions, <b>find similar research</b>, or your own question. <i>Read as Markdown</i> gives the AI a fast text copy of the book (prepared in the background).",
         "<b>Images</b>: ▾ next to ✦ → <i>Image → AI</i>, draw a box around a figure, a table or a comic panel, type your question (or leave it empty for “explain this”) and <i>Send to AI</i>. The image file is deleted afterwards.",
         "<b>Equations</b>: ▾ next to ✦ → <i>Equation → LaTeX</i>, draw a box around a formula, press OK, and insert the AI's LaTeX into your note.",
         "In a <b>note</b>, right-click → <i>Ask AI</i> about the selection or the whole note.",
-        "<b>Terminal tabs</b>: + opens another one (e.g. a second AI); ⇅ puts the terminal below or above the note; drag its header to dock it at the bottom; <b>Aa</b> sets its font and size.",
+        "<b>Terminal tabs</b>: + opens another one (e.g. a second AI); ⇅ puts the terminal below or above the note; the arrow at the left folds it; drag the grip next to it to dock it at the bottom; <b>Aa</b> sets its font and size. In the terminal, right-click copies the selection or pastes; Ctrl+C copies when text is selected.",
       ],
     },
     {
@@ -407,7 +408,7 @@
 
   .app-icon {
     display: block;
-    filter: drop-shadow(0 6px 16px rgb(122 77 255 / 0.35));
+    filter: drop-shadow(0 6px 16px rgb(70 180 240 / 0.35));
     flex: none;
     width: 44px;
     height: 44px;

@@ -217,11 +217,15 @@ interface PyApi {
   md_files(folder: string): Promise<MdFile[]>;
   close_window(): Promise<void>;
   close_ack(): Promise<void>;
+  /** This window got focus (files opened from the system go to the window used last). */
+  window_focused(): Promise<void>;
   toggle_fullscreen(): Promise<void>;
   window_theme(dark: boolean): Promise<void>;
   epub_text_size(size: number): Promise<{ docId: string; pageSizes: [number, number][]; revs: Revs }[]>;
   term_start(cwd?: string | null, cols?: number, rows?: number): Promise<string>;
   term_read(id: string, timeout?: number): Promise<{ data: string; alive: boolean }>;
+  /** The AI's answers in a terminal, read from the agent's session file (reading area). */
+  ai_answers(id: string, since?: number): Promise<AiAnswers>;
   term_write(id: string, data: string): Promise<void>;
   term_resize(id: string, cols: number, rows: number): Promise<void>;
   term_ai(id: string): Promise<string | null>;
@@ -375,10 +379,31 @@ export function api(): Promise<PyApi> {
   return ready;
 }
 
+export type AiPart = { text: string } | { tool: string; detail: string };
+export interface AiTurn {
+  q: string; // the question as sent
+  parts: AiPart[];
+  done: boolean;
+}
+/** `file` null: nothing found (an agent PhDF can't read, or none running); `turns` is left out
+ *  when nothing changed since the revision asked with. */
+export interface AiAnswers {
+  ai: string | null;
+  file: string | null;
+  supported?: boolean;
+  rev?: number;
+  turns?: AiTurn[];
+}
+
 let renderBase = "";
 
 export function setRenderBaseUrl(url: string) {
   renderBase = url;
+}
+
+/** A terminal session's output, streamed by the render server. */
+export function termStreamUrl(sessionId: string): string {
+  return `${renderBase}/term/${sessionId}`;
 }
 
 /** URL of a rendered page image. `scale` is device pixels per PDF point. */

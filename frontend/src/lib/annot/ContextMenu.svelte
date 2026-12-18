@@ -4,6 +4,7 @@
   // park a thought). Right-click on selected text shows the selection menu instead (Viewer).
   import { kbd, copyText } from "../platform";
   import { api, pageImageUrl } from "../api";
+  import { docText, readLine } from "../ai/docmd.svelte";
   import { askAi } from "../ai/terminal.svelte";
   import { notify } from "../notify.svelte";
   import type { Tab } from "../tab.svelte";
@@ -88,11 +89,11 @@
 
   /** Like "My own question…": the page's text and where it is from, without pressing Enter. */
   async function askPage() {
-    const ctx = await (await api()).ai_context(tab.doc.docId, page, page);
-    const prompt =
-      `Read the file "${ctx.path}". It is the text of page ${page + 1} (“${tab.title}”), converted to ` +
-      `Markdown from the PDF "${tab.path}".\n\n`;
-    await askAi(prompt, false, tab.path.replace(/[\\/][^\\/]*$/, ""), paneId);
+    const text = await docText(tab, page, page); // also starts the whole copy, for later questions
+    const prompt = text
+      ? readLine(text, tab, "this page")
+      : `Open "${tab.path}" and read page ${page + 1} (“${tab.title}”; PDF page numbers, counting from 1).`;
+    await askAi(prompt + "\n\n", false, tab.path.replace(/[\\/][^\\/]*$/, ""), paneId);
   }
 </script>
 

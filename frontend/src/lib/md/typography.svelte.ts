@@ -55,7 +55,8 @@ export const RANGES = {
   width: { min: 480, max: 1600, step: 20, unit: "px" }, // the max means "Full": the whole pane
 } as const;
 
-const DEFAULTS = { font: "system" as FontKey, size: 14, lineHeight: 1.65, letterSpacing: 0, width: 900 };
+// tableWidth 0: tables are as wide as the text; else px, the range's max meaning the full pane.
+const DEFAULTS = { font: "system" as FontKey, size: 14, lineHeight: 1.65, letterSpacing: 0, width: 900, tableWidth: 0 };
 
 export const typo = $state({ ...DEFAULTS });
 
@@ -104,6 +105,13 @@ export function setTextWidth(px: number) {
   save();
 }
 
+/** Set the tables' width (px, 0 = like the text; the range's max = the full pane). */
+export function setTableWidth(px: number) {
+  const { min, max } = RANGES.width;
+  typo.tableWidth = px <= 0 ? 0 : Math.min(max, Math.max(min, Math.round(px)));
+  save();
+}
+
 /** "720px", or "Full" at the top of the range. */
 export const widthLabel = (v: number) => (v >= RANGES.width.max ? "Full" : `${v}px`);
 
@@ -148,5 +156,14 @@ export function typographyVars() {
     `--md-line:${typo.lineHeight}`,
     `--md-letter:${typo.letterSpacing}em`,
     `--md-width:${typo.width >= RANGES.width.max ? "none" : `${typo.width}px`}`,
+    `--md-table-width:${tableWidthCss()}`,
   ].join(";");
+}
+
+// The pane's width less the side padding (the editor and the preview are size containers).
+const FULL = "calc(100cqw - 56px)";
+
+function tableWidthCss(): string {
+  const w = typo.tableWidth || typo.width;
+  return w >= RANGES.width.max ? FULL : `${w}px`;
 }

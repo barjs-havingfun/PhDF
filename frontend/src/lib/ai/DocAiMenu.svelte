@@ -6,7 +6,8 @@
   import { notify } from "../notify.svelte";
   import { chapterAt } from "../reading.svelte";
   import type { Tab } from "../tab.svelte";
-  import { askAi } from "./terminal.svelte";
+  import { docText, markdownOn, readLine, setMarkdownOn, type DocText } from "./docmd.svelte";
+  import { askAi, openTerminal } from "./terminal.svelte";
 
   let { tab, paneId, onclose }: { tab: Tab; paneId: number; onclose: () => void } = $props();
 
@@ -14,18 +15,12 @@
     tab.loadOutline();
   });
 
-  // Read as Markdown: on by default, off for big documents (converting takes minutes); the
-  // user's choice is remembered per file.
-  const BIG = 300;
-  // By file path, not doc id: the id changes with every save.
-  const key = $derived(`ai.markdown.${tab.path.toLowerCase()}`);
+  // Read as Markdown: on unless the user turned it off for this file (docmd.svelte.ts).
   let useMd = $state(false);
   let status = $state<MarkdownStatus | null>(null);
 
   $effect(() => {
-    api()
-      .then((py) => py.get_setting<boolean | null>(key, null))
-      .then((saved) => (useMd = saved ?? tab.pageCount <= BIG));
+    markdownOn(tab).then((on) => (useMd = on));
   });
 
   // While on: prepare the whole document in the background and show the progress.
@@ -45,7 +40,7 @@
 
   async function toggleMd() {
     useMd = !useMd;
-    (await api()).set_setting(key, useMd);
+    await setMarkdownOn(tab, useMd);
   }
 
   const chapter = $derived(chapterAt(tab.outline, tab.page, tab.pageCount));
@@ -92,28 +87,20 @@
     const pagesLabel = first === last ? `page ${first + 1}` : `pages ${first + 1}–${last + 1}`;
     const what = item.scope === "chapter" && chapter ? `the chapter “${chapter.title}”` : item.scope === "page" ? "this page" : "this document";
     const folder = tab.path.replace(/[\\/][^\\/]*$/, "");
-    if (!useMd) {
-      const text =
-        `Open the PDF "${tab.path}" and read ${pagesLabel} (PDF page numbers, counting from 1; the book's printed ` +
-        `page numbers can differ). That is ${what} of “${tab.title}”.\n\n` +
-        (item.task ?? "");
-      return askAi(text, item.task !== null, folder, paneId);
+    let text: DocText | null = null;
+    if (useMd) {
+      await openTerminal(folder, paneId); // a wait for the Markdown copy shows in the panel
+      try {
+        text = await docText(tab, first, last);
+      } catch (e) {
+        notify.error(`Could not prepare the text: ${e}`);
+      }
     }
-    // Ranges are cut from the whole-document copy when it is ready; else converted now.
-    const slow = status?.state !== "ready" && last - first > 40;
-    if (slow) notify.show({ text: `Preparing ${last - first + 1} pages for the AI…` }, 120000);
-    try {
-      const ctx = await (await api()).ai_context(tab.doc.docId, first, last);
-      if (slow) notify.clear();
-      const text =
-        `Read the file "${ctx.path}". It is the text of ${what} (“${tab.title}”, ${pagesLabel}), converted to Markdown from the PDF "${tab.path}". ` +
-        `Lines like <!-- PDF page 12 --> mark where each PDF page starts: "page" means those numbers (the book's printed page numbers can differ). ` +
-        `If you need a figure, a table or an equation exactly, open the PDF itself.\n\n` +
-        (item.task ?? "");
-      await askAi(text, item.task !== null, folder, paneId);
-    } catch (e) {
-      notify.error(`Could not prepare the text: ${e}`);
-    }
+    const head = text
+      ? readLine(text, tab, what)
+      : `Open "${tab.path}" and read ${pagesLabel} (PDF page numbers, counting from 1; the printed page numbers ` +
+        `can differ). That is ${what} of “${tab.title}”.`;
+    await askAi(head + "\n\n" + (item.task ?? ""), item.task !== null, folder, paneId);
   }
 </script>
 
@@ -132,9 +119,7 @@
     </label>
     <small>
       {#if !useMd}
-        {tab.pageCount > BIG
-          ? `Off for big documents (${tab.pageCount} pages): converting takes a few minutes. Turn it on to prepare it in the background.`
-          : "Off: the AI opens the PDF itself (slower, more tokens; sees figures)."}
+        Off: the AI opens the PDF itself (slower, more tokens; sees figures).
       {:else if status?.state === "working"}
         Preparing the text: {status.done} / {status.total} pages…
       {:else if status?.state === "error"}

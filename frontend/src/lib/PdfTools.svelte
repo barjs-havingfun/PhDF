@@ -375,7 +375,7 @@
     height: 34px;
     border-radius: 12px;
     color: white;
-    background: linear-gradient(135deg, #5e9bff, #7a4dff 55%, #ff5fa2);
+    background: linear-gradient(135deg, #1f7fd6, #3bb4e8 55%, #8fe0ff);
   }
 
   .title {
@@ -455,8 +455,9 @@
     font-size: 16px;
     font-weight: 600;
     color: white;
-    background: linear-gradient(135deg, #5e9bff, #7a4dff 55%, #ff5fa2);
-    box-shadow: 0 8px 24px rgb(122 77 255 / 0.35);
+    background: linear-gradient(135deg, #1f7fd6, #3bb4e8 55%, #8fe0ff);
+    box-shadow: 0 8px 24px rgb(70 180 240 / 0.35);
+    text-shadow: 0 1px 2px rgb(0 60 120 / 0.35); /* white text stays readable on the light end */
   }
 
   .start h3 {

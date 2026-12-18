@@ -1,6 +1,7 @@
 """State shared by all windows: open documents (reference-counted), id aliases after saves,
 page render revisions and the engine lock."""
 
+import contextlib
 import hashlib
 import json
 import os
@@ -40,12 +41,21 @@ def copy_id(doc_id: str, path: str) -> str:
 WindowFactory = Callable[[str, int | None, int | None], None]
 
 
+def _to_front(window: Any) -> None:
+    """Un-minimize and raise a window (briefly on top: a plain show doesn't raise it on Windows)."""
+    with contextlib.suppress(Exception):
+        window.restore()
+        window.on_top = True
+        window.on_top = False
+
+
 class Core:
     def __init__(self, engine: PdfEngine, store: Store) -> None:
         self.engine = engine
         self.store = store
         self.lock = threading.RLock()
         self.render_base_url = ""
+        self.last_window: str | None = None  # the window used last (gets files from the system)
         self.create_window: WindowFactory | None = None
         self.on_closed_document: Callable[[str], None] | None = None  # e.g. drop image cache
         self.windows: dict[str, Api] = {}
@@ -203,17 +213,18 @@ class Core:
                 ).start()
 
     def open_from_system(self, paths: list[str]) -> None:
-        """Files the system hands the running PhDF (macOS Finder: "Open With", double-click):
-        a tab each in a main window, which comes to the front. Before any page is ready they
-        wait with the start-up files."""
-        target = next((a for w, a in self.windows.items() if not w.startswith("d")), None)
+        """Files the system hands the running PhDF (macOS Finder, or a second start on any OS,
+        see services/instance.py): a tab each in the main window used last, which comes to the
+        front. Before any page is ready they wait with the start-up files."""
+        main = {w: a for w, a in self.windows.items() if not w.startswith("d")}
+        target = main.get(self.last_window or "") or next(iter(main.values()), None)
         target = target or next(iter(self.windows.values()), None)
         if not self.startup_taken or target is None or target._window is None:
             self.startup_paths += [p for p in paths if p not in self.startup_paths]
             return
         for path in paths:
             target._show_path(path)
-        threading.Thread(target=target._window.restore, daemon=True).start()
+        threading.Thread(target=_to_front, args=(target._window,), daemon=True).start()
 
     def shutdown(self) -> None:
         with self.lock:

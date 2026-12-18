@@ -22,7 +22,7 @@ from phdf.db import Store
 from phdf.engine import default_engine
 from phdf.env import load_dotenv
 from phdf.paths import data_dir, frontend_dist, icon_file
-from phdf.services import ai_cache, macfiles, titlebar, workers
+from phdf.services import ai_cache, instance, macfiles, titlebar, workers
 from phdf.services.render_server import RenderServer
 
 MAIN_WINDOW = "main"
@@ -305,6 +305,14 @@ def main() -> None:
         url = str(index)
         drop_stale_page_cache(index, data_dir() / "webview")
 
+    # One PhDF: a second start gives its files to the running one and quits (not in development
+    # or for the release checks, which run beside the owner's PhDF).
+    single = not dev and "--smoke-ui" not in sys.argv
+    if single and not instance.claim(data_dir()):
+        if instance.hand_over(data_dir(), startup_paths(sys.argv[1:])):
+            sys.exit(0)
+        single = False  # the other PhDF did not answer: run beside it
+
     store = Store(data_dir() / "phdf.db")
     migrate_settings(store)
     if store.get_setting("window.perMonitorDpi", True):  # Settings → Appearance
@@ -363,6 +371,8 @@ def main() -> None:
 
     core.create_window = create_window
     macfiles.listen(lambda paths: core.open_from_system(startup_paths(paths)))
+    if single:
+        instance.listen(data_dir(), lambda paths: core.open_from_system(startup_paths(paths)))
     for window_id in saved_window_ids(store):
         create_window(window_id)
 

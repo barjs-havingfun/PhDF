@@ -193,6 +193,10 @@ class WindowsApi(ApiBase):
         self._close_timer.start()
         return False
 
+    def window_focused(self) -> None:
+        """The page got focus: files opened from the system go to this window now."""
+        self._core.last_window = self._window_id
+
     def close_ack(self) -> None:
         """The page took the close request (it may still ask the user, who may cancel)."""
         if self._close_timer is not None:

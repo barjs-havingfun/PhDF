@@ -233,8 +233,8 @@ Missing: click to find the file`}>
     place-items: center;
     height: 100%;
     font: 700 28px var(--font);
-    color: #3a55e8;
-    background: linear-gradient(160deg, #e8eeff, #d5dcff);
+    color: #1f7fd6;
+    background: linear-gradient(160deg, #eaf7ff, #cdeeff);
   }
 
   .kinds {

@@ -6,17 +6,21 @@
   import { capture } from "../dnd.svelte";
   import Icon from "../Icon.svelte";
   import AgentPicker from "./AgentPicker.svelte";
+  import AiChat from "./AiChat.svelte";
+  import { prep, sendWithoutWaiting } from "./docmd.svelte";
   import { outsideClose } from "../outside";
   import {
     activateTab,
     agentLabel,
     attach,
+    chatShown,
     chooseAgent,
     closeTab,
     closeTerminal,
     dismissAgentAsk,
     newTab,
     refit,
+    focusTerminal,
     restart,
     runningAi,
     saveLayout,
@@ -32,6 +36,8 @@
   import { api } from "../api";
 
   let { topInset = 0 }: { topInset?: number } = $props();
+
+  let resumeAlways = $state(false); // the resume bar's "Always" box
 
   let fontMenu = $state(false);
   let fontWrap = $state<HTMLElement>();
@@ -53,15 +59,26 @@
   });
 
   let body: HTMLDivElement;
+  let termBox: HTMLDivElement;
 
   // Adopt the terminal as soon as it exists (it may still be starting when the panel mounts).
   $effect(() => {
-    if (term.ready) attach(body);
+    if (term.ready) attach(termBox);
   });
+
+  // Chat (the agent runs behind it) or the raw terminal.
+  const chat = $derived(chatShown());
+
+  function setView(view: "chat" | "terminal") {
+    term.view = view;
+    saveLayout();
+    refit();
+    setTimeout(focusTerminal, 50);
+  }
 
   onMount(() => {
     const observer = new ResizeObserver(() => refit());
-    observer.observe(body);
+    observer.observe(termBox);
     // Show which AI runs (polled lightly while the panel is visible).
     const timer = setInterval(() => runningAi(), 4000);
     runningAi();
@@ -86,15 +103,16 @@
     saveLayout();
   }
 
-  // Drag the header to another dock; a plain click toggles the drawer.
-  function onHeaderDown(e: PointerEvent) {
-    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+  // Drag the grip to another dock (only the chevron folds the panel).
+  function onGripDown(e: PointerEvent) {
+    if (e.button !== 0) return;
     const el = e.currentTarget as HTMLElement;
     const start = { x: e.clientX, y: e.clientY };
     let dragging = false;
     capture(el, e.pointerId);
     const move = (ev: PointerEvent) => {
       if (!dragging && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
+      if (!dragging) document.documentElement.classList.add("dragging-panel");
       dragging = true;
       term.dragging = true;
       const bottomZone = ev.clientY > innerHeight - Math.min(220, innerHeight * 0.3);
@@ -104,7 +122,8 @@
     const up = () => {
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
-      if (!dragging) return toggleCollapse();
+      document.documentElement.classList.remove("dragging-panel");
+      if (!dragging) return;
       if (term.dropTarget) moveTo(term.dropTarget);
       term.dragging = false;
       term.dropTarget = null;
@@ -116,9 +135,19 @@
 
 <section class="ai-panel" class:collapsed={term.collapsed} style="padding-top:{topInset}px">
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <header onpointerdown={onHeaderDown} title="Click to collapse / expand · drag to dock at the side or bottom">
-    <span class="chev" class:closed={term.collapsed}><Icon name="chevron" size={12} /></span>
-    <Icon name="terminal" size={14} />
+  <header>
+    <span class="grip" title="Drag to dock at the side or bottom" onpointerdown={onGripDown}><Icon name="grip" size={12} /></span>
+    <button class="chev" class:closed={term.collapsed} title={term.collapsed ? "Expand" : "Collapse"} aria-label={term.collapsed ? "Expand" : "Collapse"} onclick={toggleCollapse}>
+      <Icon name="chevron" size={12} />
+    </button>
+    <div class="views" role="tablist" aria-label="View">
+      <button role="tab" aria-selected={term.view === "chat"} class:on={term.view === "chat"} title="Chat with the AI (it runs in the terminal behind)" onclick={() => setView("chat")}>
+        <Icon name="sparkle" size={12} /> Chat
+      </button>
+      <button role="tab" aria-selected={term.view === "terminal"} class:on={term.view === "terminal"} title="The terminal itself" onclick={() => setView("terminal")}>
+        <Icon name="terminal" size={12} /> Terminal
+      </button>
+    </div>
     <div class="tabs" role="tablist">
       {#each term.tabs as t (t.id)}
         <span class="tab" class:on={t.id === term.active}>
@@ -171,6 +200,13 @@
     <button class="btn" title={kbd("Hide terminal (Ctrl+`)")} onclick={closeTerminal}><Icon name="close" size={13} /></button>
   </header>
   <div class="body" bind:this={body}>
+    {#if chat}
+      <div class="chat-area"><AiChat /></div>
+    {/if}
+    <!-- Behind the chat (hidden, still sized) so the agent's screen stays laid out. -->
+    <div class="term-box" class:behind={chat}>
+      <div class="term-host" bind:this={termBox}></div>
+    </div>
     {#if term.pickFor !== null && term.pickFor === term.active && !term.agentAsk && !term.collapsed && installed}
       <div class="pick" role="group" aria-label="Start an agent in this terminal">
         {#if installed.length}
@@ -185,14 +221,24 @@
         <button class="link" onclick={() => startInNewTab("")}>Just the shell</button>
       </div>
     {/if}
+    {#if prep.waiting && !term.collapsed}
+      {@const w = prep.waiting}
+      <div class="pick" role="status">
+        <span>Preparing “{w.title}” for the AI: {w.done} / {w.total} pages…</span>
+        <button class="link" onclick={sendWithoutWaiting}>Send without waiting</button>
+      </div>
+    {/if}
     {#if term.resumeAsk && term.resumeAsk.id === term.active && !term.collapsed}
       {@const r = term.resumeAsk}
       <div class="pick" role="group" aria-label="Continue the last session?">
         <span>Start {r.name}:</span>
-        <button class="choice" onclick={() => answerResume(true)} title="Continues your last session in this folder">
+        <button class="choice" onclick={() => answerResume(true, resumeAlways)} title="Continues your last session in this folder">
           Continue last session <code>{r.flag}</code>
         </button>
-        <button class="choice plain" onclick={() => answerResume(false)}>New session</button>
+        <button class="choice plain" onclick={() => answerResume(false, resumeAlways)}>New session</button>
+        <label class="always" title="Don't ask again (change it in Settings → AI)">
+          <input type="checkbox" bind:checked={resumeAlways} /> Always
+        </label>
         <button class="link" onclick={() => answerResume(null)}>Cancel</button>
       </div>
     {/if}
@@ -230,17 +276,46 @@
     border-bottom: 0.5px solid var(--separator);
     background: var(--toolbar);
     color: var(--secondary);
-    cursor: grab;
     user-select: none;
   }
 
-  header:active {
-    cursor: grabbing;
+  /* Only the grip shows the hand; the rest of the header keeps the normal pointer. */
+  .grip {
+    display: grid;
+    margin-right: -4px;
+    color: var(--tertiary);
+    cursor: grab;
+  }
+
+  .grip:hover {
+    color: var(--secondary);
+  }
+
+  :global(html.dragging-panel),
+  :global(html.dragging-panel *) {
+    cursor: grabbing !important;
+  }
+
+  .pick .always {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--secondary);
+    font-size: 11px;
   }
 
   .chev {
     display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
     transition: transform 0.15s;
+  }
+
+  .chev:hover {
+    background: var(--hover);
+    color: var(--text);
   }
 
   .chev.closed {
@@ -427,9 +502,59 @@
 
   .body {
     position: relative;
+    display: flex;
+    flex-direction: column;
     flex: 1;
     min-height: 0;
     overflow: hidden;
+  }
+
+  .chat-area {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .term-box {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .term-box.behind {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+  }
+
+  .views {
+    display: flex;
+    gap: 1px;
+    padding: 1px;
+    border-radius: 7px;
+    background: var(--hover);
+  }
+
+  .views button {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    color: var(--secondary);
+  }
+
+  .views button.on {
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: 0 0.5px 2px rgb(0 0 0 / 0.15);
+  }
+
+  .term-host {
+    position: absolute;
+    inset: 0;
   }
 
   .collapsed .body {
@@ -543,11 +668,11 @@
     color: var(--text);
   }
 
-  .body :global(.xterm) {
+  .term-host :global(.xterm) {
     height: 100%;
   }
 
-  .body :global(.xterm-viewport) {
+  .term-host :global(.xterm-viewport) {
     background: transparent !important;
   }
 </style>

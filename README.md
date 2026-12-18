@@ -5,7 +5,7 @@
 A lightweight, reader-first PDF app for heavy readers - with position memory, a built-in
 Markdown editor, a notes vault, OCR, and a terminal-based AI side panel.
 
-> **Status:** v0.9.1, in active development: book view, EPUB and comics (CBZ), PhDF Tools, printing,
+> **Status:** v1.0.0: book view, EPUB and comics (CBZ), PhDF Tools, printing,
 > password-protected PDFs, themes and more settings. Windows is the main platform; macOS and
 > Linux builds come from CI.
 
